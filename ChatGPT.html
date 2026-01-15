@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Satisfying AI Game Arcade</title>
+<style>
+:root{
+  --bg:#0b0e14;--panel:#121826;--accent:#6cf2c2;--accent2:#7aa2ff;--danger:#ff6b6b;--text:#e6e6eb;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial,sans-serif}
+html,body{height:100%;background:radial-gradient(1200px 600px at 50% -10%,#1a2040,transparent),var(--bg);color:var(--text)}
+#app{display:grid;grid-template-rows:auto 1fr auto;min-height:100%}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(180deg,#141a2e,#0f1322);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+header h1{font-weight:800;letter-spacing:.4px}
+header .spacer{flex:1}
+button{background:#1a2040;border:1px solid #28306a;color:var(--text);padding:8px 12px;border-radius:10px;cursor:pointer;transition:.15s transform,.15s box-shadow,.15s background}
+button:hover{background:#20286a}
+button:active{transform:translateY(1px) scale(.98)}
+#mute{box-shadow:0 0 0 0 rgba(108,242,194,.0)}
+#mute.on{box-shadow:0 0 0 6px rgba(108,242,194,.15)}
+main{display:grid;grid-template-columns:260px 1fr;gap:14px;padding:14px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+nav{background:linear-gradient(180deg,#121826,#0e1426);border:1px solid #1e2552;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+nav button{justify-content:flex-start}
+nav .active{background:linear-gradient(180deg,#26306e,#1f275c)}
+#stage{background:linear-gradient(180deg,#121826,#0e1426);border:1px solid #1e2552;border-radius:14px;position:relative;overflow:hidden}
+#hud{position:absolute;top:10px;right:10px;display:flex;gap:8px;z-index:5}
+#hud .pill{background:#0b1024;border:1px solid #1e2552;border-radius:999px;padding:6px 10px;font-size:12px}
+canvas{width:100%;height:100%;display:block}
+footer{padding:10px 14px;opacity:.7;font-size:12px;text-align:center}
+/* juicy effects */
+.shake{animation:shake .3s}
+@keyframes shake{0%{transform:translate(0)}20%{transform:translate(-4px,2px)}40%{transform:translate(4px,-2px)}60%{transform:translate(-2px,2px)}80%{transform:translate(2px,-2px)}100%{transform:translate(0)}}
+.flash{animation:flash .2s}
+@keyframes flash{from{box-shadow:0 0 0 0 rgba(122,162,255,.0)}to{box-shadow:0 0 0 10px rgba(122,162,255,.25)}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>✨ Satisfying Game Arcade</h1>
+  <div class="spacer"></div>
+  <button id="mute" title="Mute / Unmute">🔊</button>
+</header>
+<main>
+  <nav id="menu"></nav>
+  <section id="stage">
+    <div id="hud"></div>
+    <canvas id="c"></canvas>
+  </section>
+</main>
+<footer>Offline • Single‑file • Web Audio • Pure JS</footer>
+</div>
+<script>
+/* ============================
+   Audio Engine (Web Audio API)
+   ============================ */
+const AudioCtx = window.AudioContext||window.webkitAudioContext;
+const audio = new AudioCtx();
+let muted=false;
+const master=audio.createGain(); master.gain.value=.6; master.connect(audio.destination);
+function beep(freq=440,dur=.08,type='sine',vol=.5){ if(muted) return; const o=audio.createOscillator(); const g=audio.createGain(); o.type=type; o.frequency.value=freq; g.gain.value=vol; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur); o.stop(audio.currentTime+dur); }
+function click(){beep(800,.03,'square',.4)}
+function good(){beep(1200,.08,'triangle',.5)}
+function bad(){beep(180,.12,'sawtooth',.4)}
+function rumble(){beep(60,.2,'sawtooth',.6)}
+
+/* ============================
+   Canvas / Utils
+   ============================ */
+const canvas=document.getElementById('c'); const ctx=canvas.getContext('2d');
+function resize(){ const r=canvas.getBoundingClientRect(); canvas.width=r.width*devicePixelRatio; canvas.height=r.height*devicePixelRatio; ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+addEventListener('resize',resize); resize();
+let last=0;
+function loop(t){ const dt=(t-last)/1000; last=t; current.update(dt); current.draw(); requestAnimationFrame(loop);} 
+
+/* ============================
+   Base Game Interface
+   ============================ */
+class Game{ constructor(name){this.name=name;} start(){} stop(){} update(){} draw(){} pointer(){} }
+let current=null;
+
+/* ============================
+   Game 1: Hyper Clicker
+   Clicker with particles & combo
+   ============================ */
+class Clicker extends Game{
+  constructor(){super('Hyper Clicker'); this.score=0; this.combo=0; this.p=[]}
+  start(){this.score=0;this.combo=0;}
+  pointer(x,y){ this.score++; this.combo++; click(); for(let i=0;i<12;i++) this.p.push({x,y,vx:(Math.random()-.5)*200,vy:(Math.random()-.5)*200,l:1}); }
+  update(dt){ this.p.forEach(o=>{o.x+=o.vx*dt;o.y+=o.vy*dt;o.l-=dt}); this.p=this.p.filter(o=>o.l>0); }
+  draw(){ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.fillStyle='#6cf2c2'; ctx.font='48px system-ui'; ctx.fillText(this.score,40,80); ctx.font='18px system-ui'; ctx.fillText('Combo x'+this.combo,40,110); this.p.forEach(o=>{ ctx.globalAlpha=o.l; ctx.beginPath(); ctx.arc(o.x,o.y,3,0,7); ctx.fill(); ctx.globalAlpha=1;}); }
+}
+
+/* ============================
+   Game 2: Reflex Tap
+   Hit the shrinking target
+   ============================ */
+class Reflex extends Game{
+  constructor(){super('Reflex Tap'); this.r=80; this.t=0; this.hit=0; this.x=200; this.y=200}
+  start(){this.spawn()}
+  spawn(){this.r=80; this.t=0; this.x=Math.random()*canvas.width/devicePixelRatio; this.y=Math.random()*canvas.height/devicePixelRatio}
+  pointer(x,y){ const d=Math.hypot(x-this.x,y-this.y); if(d<this.r){ good(); this.hit++; document.getElementById('stage').classList.add('flash'); setTimeout(()=>document.getElementById('stage').classList.remove('flash'),150); this.spawn(); } else { bad(); document.getElementById('stage').classList.add('shake'); setTimeout(()=>document.getElementById('stage').classList.remove('shake'),300);} }
+  update(dt){ this.t+=dt; this.r=Math.max(10,80-60*this.t); }
+  draw(){ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.strokeStyle='#7aa2ff'; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(this.x,this.y,this.r,0,7); ctx.stroke(); ctx.fillStyle='#e6e6eb'; ctx.fillText('Hits: '+this.hit,20,30); }
+}
+
+/* ============================
+   Game 3: Gravity Bounce
+   Physics satisfaction
+   ============================ */
+class Bounce extends Game{
+  constructor(){super('Gravity Bounce'); this.balls=[]}
+  start(){ this.balls=[{x:100,y:50,vx:120,vy:0}]; }
+  pointer(){ this.balls.push({x:50+Math.random()*300,y:20,vx:(Math.random()-.5)*200,vy:0}); click(); }
+  update(dt){ const g=500; this.balls.forEach(b=>{ b.vy+=g*dt; b.x+=b.vx*dt; b.y+=b.vy*dt; if(b.y>canvas.height/devicePixelRatio-10){ b.y=canvas.height/devicePixelRatio-10; b.vy*=-.8; rumble(); }}); }
+  draw(){ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.fillStyle='#6cf2c2'; this.balls.forEach(b=>{ ctx.beginPath(); ctx.arc(b.x,b.y,10,0,7); ctx.fill();}); }
+}
+
+/* ============================
+   Game 4: Memory Pulse
+   Pattern memory puzzle
+   ============================ */
+class Memory extends Game{
+  constructor(){super('Memory Pulse'); this.seq=[]; this.i=0; this.flash=false}
+  start(){ this.seq=[Math.floor(Math.random()*4)]; this.i=0; this.play(); }
+  play(){ let k=0; const int=setInterval(()=>{ beep(400+this.seq[k]*200,.1,'sine',.4); this.flash=this.seq[k]; setTimeout(()=>this.flash=false,150); k++; if(k>=this.seq.length) clearInterval(int); },400); }
+  pointer(x,y){ const q=Math.floor(x/(canvas.width/devicePixelRatio/4)); if(q===this.seq[this.i]){ good(); this.i++; if(this.i>=this.seq.length){ this.seq.push(Math.floor(Math.random()*4)); this.i=0; this.play(); }} else { bad(); this.seq=[Math.floor(Math.random()*4)]; this.i=0; this.play(); }}
+  draw(){ ctx.clearRect(0,0,canvas.width,canvas.height); for(let i=0;i<4;i++){ ctx.fillStyle=i===this.flash?'#7aa2ff':'#1a2040'; ctx.fillRect(i*canvas.width/devicePixelRatio/4,0,canvas.width/devicePixelRatio/4,canvas.height/devicePixelRatio);} }
+}
+
+/* ============================
+   Game 5: Rhythm Tick
+   Timing-based satisfaction
+   ============================ */
+class Rhythm extends Game{
+  constructor(){super('Rhythm Tick'); this.t=0; this.score=0}
+  pointer(){ const beat=Math.abs(Math.sin(this.t*2*Math.PI)); if(beat<.2){ good(); this.score++; } else { bad(); } }
+  update(dt){ this.t+=dt; }
+  draw(){ ctx.clearRect(0,0,canvas.width,canvas.height); const cx=canvas.width/devicePixelRatio/2; const cy=canvas.height/devicePixelRatio/2; const r=60+40*Math.sin(this.t*2*Math.PI); ctx.strokeStyle='#6cf2c2'; ctx.lineWidth=6; ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.stroke(); ctx.fillText('Score: '+this.score,20,30); }
+}
+
+/* ============================
+   Menu / Init
+   ============================ */
+const games=[new Clicker(),new Reflex(),new Bounce(),new Memory(),new Rhythm()];
+const menu=document.getElementById('menu');
+games.forEach(g=>{ const b=document.createElement('button'); b.textContent=g.name; b.onclick=()=>load(g,b); menu.appendChild(b); });
+function load(g,b){ click(); menu.querySelectorAll('button').forEach(x=>x.classList.remove('active')); b.classList.add('active'); if(current) current.stop?.(); current=g; current.start(); }
+load(games[0],menu.firstChild);
+
+canvas.addEventListener('pointerdown',e=>{ const r=canvas.getBoundingClientRect(); const x=(e.clientX-r.left); const y=(e.clientY-r.top); current.pointer?.(x,y); audio.resume(); });
+
+document.getElementById('mute').onclick=()=>{ muted=!muted; document.getElementById('mute').textContent=muted?'🔇':'🔊'; };
+
+requestAnimationFrame(loop);
+</script>
+</html>
